@@ -5,12 +5,20 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator 
 
-from agent import (
-    TEMPLATE_NOTICE,
-    ask_assistant,
-    draft_comment,
-    draft_comment_stream,
-)
+try:
+    from .agent import (
+        TEMPLATE_NOTICE,
+        ask_assistant,
+        draft_comment,
+        draft_comment_stream,
+    )
+except ImportError:
+    from agent import (
+        TEMPLATE_NOTICE,
+        ask_assistant,
+        draft_comment,
+        draft_comment_stream,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +27,12 @@ app = FastAPI(title="School AI Report Assistant API")
 # Allow the Next.js frontend (localhost:3000) to call this API from the browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://school-ai-report-assistant.vercel.app",
+    ],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -96,8 +109,16 @@ async def draft_stream(req: CommentRequest):
     )
     
 class ChatRequest(BaseModel):
-    question: str
-    students_context: str
+    question: str = Field(min_length=1, max_length=2000)
+    students_context: str = Field(max_length=10000)
+
+    @field_validator("question")
+    @classmethod
+    def normalize_question(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Question must not be empty.")
+        return normalized
 
 class ChatResponse(BaseModel):
     answer: str
@@ -107,5 +128,8 @@ def chat(req: ChatRequest) -> ChatResponse:
     try:
         answer = ask_assistant(req.question, req.students_context)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("AI chat generation failed.")
+        raise HTTPException(
+            status_code=502, detail="AI chat generation failed."
+        ) from e
     return ChatResponse(answer=answer)

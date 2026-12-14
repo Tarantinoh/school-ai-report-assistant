@@ -1,10 +1,12 @@
 import os
 import logging
+from pathlib import Path
+
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().with_name(".env"))
 
 logger = logging.getLogger(__name__)
 
@@ -14,12 +16,6 @@ TEMPLATE_NOTICE = (
 )
 
 # Keep generation consistent for short, fact-based report comments.
-llm = ChatGroq(
-    model="openai/gpt-oss-20b",
-    temperature=0,
-    api_key=os.getenv("GROQ_API_KEY"),
-)
-
 # The system prompt: this is the "prompt engineering" part of the job.
 # Every rule here is a guardrail against hallucination or leaking data.
 prompt = ChatPromptTemplate.from_messages([
@@ -41,7 +37,30 @@ prompt = ChatPromptTemplate.from_messages([
     ),
 ])
 
-chain = prompt | llm
+llm = None
+chain = None
+chat_chain = None
+
+
+def _get_llm() -> ChatGroq:
+    global llm
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key or api_key == "your_key_here":
+        raise RuntimeError("GROQ_API_KEY is not configured.")
+    if llm is None:
+        llm = ChatGroq(
+            model="openai/gpt-oss-20b",
+            temperature=0,
+            api_key=api_key,
+        )
+    return llm
+
+
+def _get_comment_chain():
+    global chain
+    if chain is None:
+        chain = prompt | _get_llm()
+    return chain
 
 
 def fact_only_comment(name: str, score: int | None) -> str:
@@ -88,7 +107,7 @@ def draft_comment(
 ) -> tuple[str, bool]:
     """Generate a comment and replace any wording outside the approved template."""
     approved_comment = fact_only_comment(name, score)
-    result = chain.invoke(
+    result = _get_comment_chain().invoke(
         _chain_input(name, class_name, score, approved_comment)
     )
     return _approved_result(result.content, approved_comment)
@@ -99,7 +118,7 @@ async def draft_comment_stream(
 ) -> tuple[str, bool]:
     approved_comment = fact_only_comment(name, score)
     candidate_parts: list[str] = []
-    async for chunk in chain.astream(
+    async for chunk in _get_comment_chain().astream(
         _chain_input(name, class_name, score, approved_comment)
     ):
         if isinstance(chunk.content, str):
@@ -124,8 +143,12 @@ chat_prompt = ChatPromptTemplate.from_messages([
     ("human", "{question}"),
 ])
 
-chat_chain = chat_prompt | llm
+def _get_chat_chain():
+    global chat_chain
+    if chat_chain is None:
+        chat_chain = chat_prompt | _get_llm()
+    return chat_chain
 
 def ask_assistant(question: str, context: str) -> str:
-    result = chat_chain.invoke({"question": question, "context": context})
+    result = _get_chat_chain().invoke({"question": question, "context": context})
     return result.content.strip()

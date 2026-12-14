@@ -1,5 +1,6 @@
 import type { Student } from "./types";
 
+const API_BASE = "https://school-ai-report-assistant.onrender.com"; 
 export type DraftRequest = {
   name: string;
   class_name: string;
@@ -16,7 +17,7 @@ export async function streamComment(
   onNotice?: (notice: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await fetch("/api/draft-comment-stream", {
+    const res = await fetch(`${API_BASE}/draft-comment-stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -85,7 +86,7 @@ export async function chatWithAI(
     .map((s) => `${s.name} (${s.className}): Score ${s.score ?? "not entered"}`)
     .join("\n");
 
-  const res = await fetch("/api/chat", {
+    const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, students_context: context }),

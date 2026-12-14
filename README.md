@@ -1,4 +1,5 @@
 # School AI Report Assistant 🎓🤖
+🔴 **[View the Live Demo Here](https://school-ai-report-assistant.vercel.app/)**
 
 A full-stack, AI-powered school management dashboard designed for Ugandan secondary schools. This application allows teachers to track student marks, generate AI-drafted term report comments, and query a live AI assistant about school data.
 
